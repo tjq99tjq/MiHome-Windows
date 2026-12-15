@@ -42,6 +42,7 @@ _DEFAULTS: dict = {
     # 启动后默认打开的标签名；空串表示「全屋」
     "default_tab": "",
     "default_home": "",
+    "group_devices": False,
     # did -> 卡片副标题要显示的属性名列表（最多两个）。键不存在表示用
     # 默认温湿度；值恰好是空列表表示用户明确选择不外显，两者语义不同
     "metrics_selection": {},
@@ -150,6 +151,16 @@ def set_tray_icon_color(value: str) -> None:
     raw = _read_raw()
     raw["tray_icon_color"] = (_normalize_tray_color(value)
                               if isinstance(value, str) else "system")
+    _write_raw(raw)
+
+
+def get_group_devices() -> bool:
+    return _read_raw().get("group_devices") is True
+
+
+def set_group_devices(value: bool) -> None:
+    raw = _read_raw()
+    raw["group_devices"] = bool(value)
     _write_raw(raw)
 
 

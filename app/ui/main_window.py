@@ -40,6 +40,7 @@ from PySide6.QtGui import (
     QPixmap,
 )
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QDialog,
     QFrame,
     QHBoxLayout,
@@ -58,6 +59,7 @@ from app.siui.components.button import SiToggleButtonRefactor
 import qtawesome as qta
 
 from app.core import cache as device_cache
+from app.core.categories import category, groups
 from app.core import icon_store, name_override_store, schedule_store, settings_store
 from app.core.jobs import PRIORITY_CONTROL, PRIORITY_IDLE, JobExecutor
 from app.core.models import DeviceInfo, SceneInfo, is_speaker
@@ -432,6 +434,24 @@ class MainWindow(QMainWindow):
             self._status_row.addWidget(pill)
         self._status_row.addStretch(1)
         self._status_row.addWidget(self._sort_exit_btn)
+        self._grouped = settings_store.get_group_devices()
+        self._view_switch = QFrame()
+        self._view_switch.setObjectName("viewSwitch")
+        view_layout = QHBoxLayout(self._view_switch)
+        view_layout.setContentsMargins(3, 3, 3, 3)
+        view_layout.setSpacing(2)
+        self._views = QButtonGroup(self)
+        for mode, title in enumerate(("平铺", "分类")):
+            button = QPushButton(title)
+            button.setCursor(Qt.PointingHandCursor)
+            button.setCheckable(True)
+            button.setFixedSize(58, 24)
+            self._views.addButton(button, mode)
+            view_layout.addWidget(button)
+        self._views.button(int(self._grouped)).setChecked(True)
+        self._views.idClicked.connect(self._change_view)
+        self._status_row.addWidget(self._view_switch)
+        self._status_row.addSpacing(25)
         content.addLayout(self._status_row)
 
         # ---- 卡片滚动区 ----
@@ -513,6 +533,11 @@ class MainWindow(QMainWindow):
             pill.setStyleSheet(pill_qss)
             pill.setIcon(qta.icon(pill._icon_name, color=SiColors.TEXT_SECONDARY))
         # 排序模式的「完成」按钮：与胶囊同高，用主题色实心强调"点这里退出"
+        self._view_switch.setStyleSheet(
+            f"QFrame#viewSwitch {{background:{SiColors.CARD}; border:1px solid {SiColors.LINE}; border-radius:15px;}}"
+            f"QPushButton {{color:{SiColors.TEXT_SECONDARY}; background:transparent; border:none; border-radius:12px; font-size:9pt;}}"
+            f"QPushButton:hover {{background:{SiColors.BTN_HOVER};}}"
+            f"QPushButton:checked {{background:{SiColors.THEME}; color:{SiColors.ON_THEME_TEXT}; font-weight:600;}}")
         self._sort_exit_btn.setStyleSheet(
             f"QPushButton {{ background: {SiColors.THEME}; border: none;"
             " border-radius: 13px; padding: 0 16px;"
@@ -1562,7 +1587,7 @@ class MainWindow(QMainWindow):
 
         lights = sum(1 for d in subset if self._known_power.get(d.did) is True)
         self._light_pill.setText(f"开启 {lights}")
-        self._light_pill.setVisible(lights > 0)
+        self._light_pill.setVisible(bool(subset))
 
         # 耗材跟随当前家庭/房间归属，不再用全屋口径
         low = sum(1 for item in self._consumables_in_scope(subset) if item.get("low"))
@@ -1788,19 +1813,13 @@ class MainWindow(QMainWindow):
             panel.update_power(did, state)
 
     def _refresh_metrics(self) -> None:
-        """批量拉取卡片副标题的读数。
-
-        默认只读「无开关能力」的设备（温湿度计这类），有开关的设备
-        副标题保持纯房间名。但用户如果给某台设备指定了外显属性
-        （插座改成功率），即使它有开关能力也要读，否则那个值永远
-        不会刷新。
-        """
+        """预读当前家庭的温湿度计，同时刷新当前页面自选读数。"""
         selections = settings_store.get_metrics_selection()
         visible = self._visible_devices()
-        dids = [
-            d.did for d in visible
-            if d.online and (d.climate_sensor or d.did in selections)
-        ]
+        dids = [d.did for d in self._all_devices if d.online and d.climate_sensor
+                and (self._current_home == _ALL_HOMES or d.home_name == self._current_home)]
+        dids.extend(d.did for d in visible if d.online and not d.climate_sensor
+                    and d.did in selections)
         if not dids:
             return
         # 温湿度原始值单独收集：环境胶囊固定展示它们，不能从被用户
@@ -2115,6 +2134,7 @@ class MainWindow(QMainWindow):
             self._update_count_label()
             return
         self._refresh_power_states(force=False)
+        self._refresh_metrics()
         # 切回设备视图刷新计数：场景模式的「共 N 个场景」必须换回设备计数
         self._update_count_label()
 
@@ -2126,7 +2146,34 @@ class MainWindow(QMainWindow):
 
     # ---------- 卡片网格 ----------
 
+    def _change_view(self, mode: int) -> None:
+        if self._grouped == bool(mode):
+            return
+        self._exit_sort_mode()
+        self._grouped = bool(mode)
+        settings_store.set_group_devices(self._grouped)
+        self._rebuild_grid()
+        self._scroll.verticalScrollBar().setValue(0)
+
+    def _category_header(self, title, count):
+        header = QWidget()
+        layout = QHBoxLayout(header)
+        layout.setContentsMargins(2, 0, 0, 0)
+        layout.setSpacing(10)
+        label = QLabel(title)
+        label.setStyleSheet(f"color:{SiColors.TEXT_PRIMARY}; font-size:11pt; font-weight:600;")
+        total = QLabel(f"{count}台")
+        total.setStyleSheet(f"color:{SiColors.TEXT_MUTED}; font-size:9pt;")
+        line = QFrame()
+        line.setFixedHeight(1)
+        line.setStyleSheet(f"background:{SiColors.LINE}; border:none;")
+        layout.addWidget(label)
+        layout.addWidget(total)
+        layout.addWidget(line, 1)
+        return header
+
     def _rebuild_grid(self) -> None:
+        self._view_switch.setVisible(self._current_room != _SCENE_TAB)
         # 窗口不可见时跳过实际构建（尺寸也尚未确定），留待 showEvent
         if not self.isVisible():
             self._grid_dirty = True
@@ -2154,29 +2201,43 @@ class MainWindow(QMainWindow):
         visible = self._ordered_devices()
         cols = self._columns_for_width(self._scroll.viewport().width())
         self._grid_columns = cols
-        rows = (len(visible) + cols - 1) // cols
-        for index, device in enumerate(visible):
-            card = DeviceCard(device)
-            # 记忆里的开关状态与读数立即回显，重建卡片不丢状态
-            known = self._known_power.get(device.did)
-            if known is not None:
-                card.set_power_state(known)
-            if device.did in self._metrics:
-                card.set_metrics(self._metrics.get(device.did))
-            # 已下载的图标从本地文件回填：主题/tab 切换重建卡片后
-            # 图标不消失；未下载的由 _load_card_icons 后台补齐
-            path = icon_store.icon_path(device.model)
-            if path.is_file():
-                card.set_icon(path)
-            card.power_clicked.connect(self._on_power_clicked)
-            card.open_requested.connect(self._on_open_device)
-            card.drag_requested.connect(self._start_card_drag)
-            card.sort_mode_requested.connect(self._enter_sort_mode)
-            if self._sort_mode:
-                card.set_sort_mode(True)
-            self._cards[device.did] = card
-            self._grid.addWidget(card, index // cols, index % cols)
-        self._finalize_grid(cols, rows)
+        rows = 0
+        used = 0
+        for title, items in groups(visible, self._grouped):
+            # 小分类共用一行，各自的分隔线只跨本组列。大分类独占多行。
+            span = min(cols, len(items))
+            if used and used + span > cols:
+                rows += 2
+                used = 0
+            first_row = rows + int(bool(title))
+            if title:
+                self._grid.addWidget(self._category_header(title, len(items)), rows, used, 1, span)
+            for index, device in enumerate(items):
+                card = DeviceCard(device)
+                # 记忆里的开关状态与读数立即回显，重建卡片不丢状态
+                known = self._known_power.get(device.did)
+                if known is not None:
+                    card.set_power_state(known)
+                if device.did in self._metrics:
+                    card.set_metrics(self._metrics.get(device.did))
+                # 已下载的图标从本地文件回填：主题/tab 切换重建卡片后
+                # 图标不消失；未下载的由 _load_card_icons 后台补齐
+                path = icon_store.icon_path(device.model)
+                if path.is_file():
+                    card.set_icon(path)
+                card.power_clicked.connect(self._on_power_clicked)
+                card.open_requested.connect(self._on_open_device)
+                card.drag_requested.connect(self._start_card_drag)
+                card.sort_mode_requested.connect(self._enter_sort_mode)
+                if self._sort_mode:
+                    card.set_sort_mode(True)
+                self._cards[device.did] = card
+                self._grid.addWidget(card, first_row + index // cols, used + index % cols)
+            if title and len(items) < cols:
+                used += span
+            else:
+                rows = first_row + (len(items) + cols - 1) // cols
+        self._finalize_grid(cols, rows + (2 if used else 0))
 
     def _ordered_scenes(self) -> list[SceneInfo]:
         """场景展示顺序：手动拖过的按记录的先后，其余按名称追加。
@@ -2502,6 +2563,9 @@ class MainWindow(QMainWindow):
             if not shiboken6.isValid(card):
                 continue
             if card.geometry().contains(pos):
+                source = self._cards.get(self._drag_card_did)
+                if self._grouped and source and category(source.device) != category(card.device):
+                    return None
                 return did
         return None
 
@@ -2678,6 +2742,7 @@ class MainWindow(QMainWindow):
         device = next((d for d in self._all_devices if d.did == did), None)
         if device is None:
             return
+        old_category = category(device)
         dialog = DeviceDetailDialog(self._service, self._jobs, device, self)
         # 详情内取到温湿度后直接回写卡片与缓存（手动刷新的即时反馈）
         dialog.panel.metrics_updated.connect(self._on_detail_metrics)
@@ -2692,6 +2757,8 @@ class MainWindow(QMainWindow):
                 self._on_metrics_config_changed)
             dialog.panel.metrics_updated.disconnect(self._on_detail_metrics)
         dialog.deleteLater()
+        if self._grouped and category(device) != old_category:
+            QTimer.singleShot(0, self._rebuild_grid)
         # 详情期间可能在面板里改过开关，关闭后读一次回填卡片；
         # 无开关能力的设备返回 None 直接跳过
         if did in self._cards:
