@@ -196,8 +196,8 @@ class MainWindow(QMainWindow):
         # 而非上游共享 Session，分线程不违反线程安全前提。
         self._web_jobs = JobExecutor(self)
 
-        from app import resource_path
-        self.setWindowIcon(QIcon(str(resource_path("app/ui/icon.png"))))
+        from app import application_icon
+        self.setWindowIcon(application_icon())
         self.setWindowTitle("米家 - MiHome for Windows")
         # 保持原生窗口框架，通过拦截 WM_NCCALCSIZE 抹掉系统标题栏区域：
         # 拖动/双击最大化/最小化动画/Aero Snap/边缘缩放全部由系统原生处理

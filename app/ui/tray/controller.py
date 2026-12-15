@@ -153,6 +153,11 @@ class TrayController:
         if choice is None:
             choice = settings_store.get_tray_icon_color()
         if choice == "system":
+            from app.core._json_store import data_dir
+            if (data_dir() / "branding" / "Mijia.ico").is_file():
+                from app import application_icon
+                self._tray.setIcon(application_icon())
+                return
             # 浅色任务栏配深色图形，反之亦然
             icon_file = ("app/ui/tray_icon_light.png" if is_light
                          else "app/ui/tray_icon.png")

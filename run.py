@@ -123,7 +123,14 @@ def main() -> int:
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     _apply_ui_scale_env()
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            "MiHomeWindows.Desktop.Curtain")
     app = QApplication(sys.argv)
+    from app import application_icon
+    app.setApplicationName("米家")
+    app.setWindowIcon(application_icon())
 
     # Qt 自带控件的文案（取色板、消息框按钮等）按系统语言加载翻译：
     # 不加载时 QColorDialog 会整屏英文（"Basic colors"/"OK"/"Cancel"）

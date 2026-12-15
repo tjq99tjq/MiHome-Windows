@@ -90,3 +90,16 @@ def resource_path(relative: str) -> Path:
         return candidate
     # 开发环境：app/__init__.py 向上两级到项目根
     return Path(__file__).resolve().parents[1] / relative
+
+
+def application_icon():
+    """优先采用本地多尺寸图标，未配置时沿用项目图标。"""
+    from PySide6.QtGui import QIcon
+    from app.core._json_store import data_dir
+
+    path = data_dir() / "branding" / "Mijia.ico"
+    if path.is_file():
+        icon = QIcon(str(path))
+        if icon.availableSizes():
+            return icon
+    return QIcon(str(resource_path("app/ui/icon.png")))
