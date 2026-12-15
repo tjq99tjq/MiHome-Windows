@@ -388,14 +388,16 @@ board_store.set_opacity(0.92)
 board_store.save_devices([d.did for d in devs])
 win = MainWindow()
 assert win._board is not None, "挂件创建失败"
-win._apply_devices(devs)
+from dataclasses import replace
+sensor = replace(devs[2], model="miaomiaoce.sensor_ht.t9", name="温湿度计")
+win._apply_devices([sensor if d.did == sensor.did else d for d in devs])
 app.processEvents()
 # 顶栏状态胶囊：亮灯数/温湿度/耗材按当前范围刷新
 win._known_power = {devs[0].did: True, devs[1].did: False}
-win._metrics = {devs[0].did: "22.1°C 69%"}
+win._metrics = {sensor.did: "22.1°C 69%"}
 # 温湿度胶囊读原始读数：副标题文案可能被用户改成别的属性，
 # 不能从文案里解析，所以这里单独喂一份 _climate
-win._climate = {devs[0].did: {"temperature": 22.1, "relative-humidity": 69.0}}
+win._climate = {sensor.did: {"temperature": 22.1, "relative-humidity": 69.0}}
 win._consumables = [{"did": devs[0].did, "name": "牙刷", "description": "电池",
                      "value": 22, "threshold": 25, "low": True, "updated": 0}]
 win._update_count_label()

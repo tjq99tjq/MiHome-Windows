@@ -10,6 +10,12 @@ import os
 import sys
 import tempfile
 
+# 无控制台的Windows程序没有标准输出，mijiaAPI在导入时会调用isatty()。
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
 
 def _enable_per_monitor_dpi() -> None:
     """在导入 PySide6 之前把进程 DPI 感知设为 PerMonitorV2。
