@@ -1023,13 +1023,14 @@ class MainWindow(QMainWindow):
             key=lambda h: (h == "未知", h),
         )
         self._homes = [_ALL_HOMES] + homes
-        if self._current_home not in self._homes:
-            self._current_home = self._homes[0] if self._homes else _ALL_HOMES
+        if not self._room_initialized or self._current_home not in self._homes:
+            preferred = settings_store.get_default_home()
+            self._current_home = preferred if preferred in homes else _ALL_HOMES
         # 默认标签只在首次加载时应用：之后刷新设备要保持用户当前看的
         # 房间，否则点一次刷新就被拽回默认页；房间消失时退回全屋
         if not self._room_initialized:
             self._current_room = self._preferred_room()
-            self._room_initialized = True
+            self._room_initialized = bool(devices)
         elif self._current_room not in self._natural_tabs():
             self._current_room = _ALL_ROOMS
         self._home_btn.setText(f"{self._current_home} ▾")
@@ -1417,9 +1418,14 @@ class MainWindow(QMainWindow):
             dlg.raise_()
             dlg.activateWindow()
             return
+        previous_home = settings_store.get_default_home()
         dlg = SettingsDialog(self, devices=self._all_devices)
         self._settings_dialog = dlg
         dlg.exec()
+        preferred = settings_store.get_default_home()
+        if preferred != previous_home:
+            self._select_home(preferred if preferred in self._homes else _ALL_HOMES,
+                              use_default_room=True)
         scale_changed = getattr(dlg, "_scale_changed", False)
         dlg.deleteLater()
         self._settings_dialog = None
@@ -1964,11 +1970,11 @@ class MainWindow(QMainWindow):
             self._home_btn.rect().bottomLeft()))
         menu.deleteLater()
 
-    def _select_home(self, home: str) -> None:
-        if home == self._current_home:
+    def _select_home(self, home: str, *, use_default_room=False) -> None:
+        if home == self._current_home and not use_default_room:
             return
         self._current_home = home
-        self._current_room = _ALL_ROOMS
+        self._current_room = self._preferred_room() if use_default_room else _ALL_ROOMS
         # 场景列表随家庭范围过滤，切家庭后旧缓存失效
         self._scenes = None
         self._home_btn.setText(f"{home} ▾")

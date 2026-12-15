@@ -382,6 +382,19 @@ class SettingsDialog(OverlayDialog):
         self._autostart_toggle.setEnabled(self._autostart_supported)
         autostart_row.addWidget(self._autostart_toggle)
 
+        self._home_item, self._home_label, self._home_desc, home_row = self._make_item(
+            "默认家庭", "启动时打开所选家庭。临时切换家庭不会改变此设置。")
+        homes = sorted({d.home_name for d in self._devices
+                        if d.home_name and d.home_name not in ("未知", "全部")})
+        saved_home = settings_store.get_default_home()
+        if saved_home and saved_home not in homes:
+            homes.append(saved_home)
+        self._home_options = [""] + homes
+        self._home_combo = themed_combo(["全部家庭"] + homes, current=saved_home or "全部家庭")
+        self._home_combo.setCurrentIndex(self._home_options.index(saved_home))
+        self._home_combo.setFixedWidth(200)
+        home_row.addWidget(self._home_combo)
+
         # ── 默认输出音箱（小爱指令发往哪台音箱） ──
         self._speaker_item, self._speaker_label, self._speaker_desc, speaker_row = self._make_item(
             "默认指挥的音箱",
@@ -470,7 +483,7 @@ class SettingsDialog(OverlayDialog):
         update_row.addWidget(self._update_toggle)
 
         return self._build_scroll([
-            self._autostart_item, self._speaker_item, self._tray_item,
+            self._home_item, self._autostart_item, self._speaker_item, self._tray_item,
             self._start_min_item, self._board_item, self._hide_off_item,
             self._hide_item, self._update_item,
         ])
@@ -527,7 +540,7 @@ class SettingsDialog(OverlayDialog):
         panel_card = f"QFrame {{ background: {SiColors.CARD}; border-radius: 10px; }}"
         for item in (self._tray_item, self._start_min_item, self._fab_item,
                      self._scene_item, self._theme_item, self._autostart_item,
-                     self._speaker_item, self._hide_item, self._hide_off_item,
+                     self._home_item, self._speaker_item, self._hide_item, self._hide_off_item,
                      self._scale_item, self._update_item, self._board_item,
                      self._accent_item, self._tray_icon_item):
             item.setStyleSheet(panel_card)
@@ -539,20 +552,22 @@ class SettingsDialog(OverlayDialog):
             f"color: {SiColors.TEXT_PRIMARY}; background: transparent;")
         for label in (self._tray_label, self._start_min_label, self._fab_label,
                       self._scene_label, self._theme_label, self._autostart_label,
-                      self._speaker_label, self._hide_label, self._hide_off_label,
+                      self._home_label, self._speaker_label, self._hide_label, self._hide_off_label,
                       self._scale_label, self._update_label, self._board_label,
                       self._accent_label, self._tray_icon_label):
             label.setStyleSheet(
                 f"color: {SiColors.TEXT_PRIMARY}; background: transparent; font-size: 10pt;")
         for desc in (self._tray_desc, self._start_min_desc, self._fab_desc,
                      self._scene_desc, self._theme_desc, self._autostart_desc,
-                     self._speaker_desc, self._hide_desc, self._hide_off_desc,
+                     self._home_desc, self._speaker_desc, self._hide_desc, self._hide_off_desc,
                      self._scale_desc, self._update_desc, self._board_desc,
                      self._accent_desc, self._tray_icon_desc):
             desc.setStyleSheet(
                 f"color: {SiColors.TEXT_SECONDARY}; background: transparent; font-size: 7pt;")
         # 主按钮文字固定白色（不随深/浅主题翻转）
         self._done_btn.setStyleSheet(primary_button_qss("7px 18px"))
+        apply_combo_qss(self._home_combo)
+        self._home_combo.set_arrow_color(SiColors.TEXT_SECONDARY)
         apply_combo_qss(self._theme_combo)
         self._theme_combo.set_arrow_color(SiColors.TEXT_SECONDARY)
         # 界面缩放下拉同样随主题刷新（遗漏曾致切主题后仍保持旧深色样式）
@@ -767,6 +782,9 @@ class SettingsDialog(OverlayDialog):
         combo.blockSignals(False)
 
     def _save_and_accept(self) -> None:
+        index = self._home_combo.currentIndex()
+        if 0 <= index < len(self._home_options):
+            settings_store.set_default_home(self._home_options[index])
         settings_store.set_minimize_to_tray(self._tray_toggle.isChecked())
         # 子开关仅在父开关开启时有效，关闭时强制写入 False
         if self._tray_toggle.isChecked():
