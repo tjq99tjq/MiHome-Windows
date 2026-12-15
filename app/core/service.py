@@ -239,6 +239,10 @@ class MijiaService:
             except Exception as exc:
                 raise _wrap_error(exc, "批量读取属性失败") from exc
             for item in rets:
+                # 上游偶发返回非 dict 元素（如错误时嵌套 list），跳过避免
+                # 'list' object has no attribute 'get' 拖垮整批回读
+                if not isinstance(item, dict):
+                    continue
                 key = (item.get("siid"), item.get("piid"))
                 name = key_to_name.get(key)
                 if name is None:
@@ -417,6 +421,14 @@ class MijiaService:
         子 did：那样每次都会白等约 6 秒才拿到拒绝。
         """
         info = self._specs_for([did]).get(did)
+        if info and self._is_curtain_like(info):
+            # 窗帘没有可用的 on 电源属性（写 True 读回 False、不驱动电机），
+            # 卡片电源开关的开关语义映射到 motor-control：开→打开(0)、关→关闭(1)
+            method = self._find_prop_method(info, "motor-control")
+            if method is None:
+                raise ServiceError("设备不支持开关控制")
+            self._write_power(self._switch_target(did), method, 0 if state else 1)
+            return
         method = self._find_on_method(info, did) if info else None
         if method is None:
             raise ServiceError("设备不支持开关控制")
@@ -460,9 +472,19 @@ class MijiaService:
         result: dict[str, bool | None] = {}
         method_of: dict[str, dict] = {}
         target_of: dict[str, str] = {}
+        curtain_pos: set[str] = set()  # 窗帘类设备：用 current-position>0 判定"开"
         for did in dids:
             info = spec_map.get(did)
-            method = self._find_on_method(info, did) if info else None
+            if info and self._is_curtain_like(info):
+                # 窗帘没有可用的 on 电源属性（写 True 读回 False、不驱动电机），
+                # 卡片电源开关的状态改用当前位置判定：>0 即视为已打开
+                method = self._find_prop_method(info, "current-position", writable=False)
+                if method is None:
+                    result[did] = None
+                    continue
+                curtain_pos.add(did)
+            else:
+                method = self._find_on_method(info, did) if info else None
             if method is None:
                 # spec 缺失或无开关属性，直接记为无能力。
                 # 这是常态（温度计、门磁、摄像头），按 debug 记：
@@ -499,7 +521,10 @@ class MijiaService:
                 if item is None and index < len(rets) and isinstance(rets[index], dict):
                     item = rets[index]          # 响应缺 siid 时按顺序对齐
                 if item is not None and item.get("code") == 0:
-                    result[owner] = bool(item["value"])
+                    if owner in curtain_pos:
+                        result[owner] = bool(item["value"] > 0)
+                    else:
+                        result[owner] = bool(item["value"])
                 else:
                     # 读失败（离线 / 该路被拒）不能记成 None——None 的语义是
                     # "确认没有开关能力"，一旦落进记忆，这台设备就再也不会
@@ -622,6 +647,43 @@ class MijiaService:
                 return props[index]["method"]
         return props[0]["method"]
 
+    @staticmethod
+    def _is_curtain_like(info: dict | None) -> bool:
+        """窗帘类设备：spec 含可写 motor-control 属性的设备。
+
+        米家窗帘没有可用的 on 电源属性（写 True 读回 False、不驱动电机），
+        卡片电源开关的状态与写入都应重定向到 motor-control / current-position。
+        仅在 spec 就绪时判定；spec 缺失返回 False 走原 on 逻辑。
+        """
+        if not info:
+            return False
+        return any(
+            prop.get("name") == "motor-control" and "w" in prop.get("rw", "")
+            for prop in info.get("properties", [])
+        )
+
+    @staticmethod
+    def _find_prop_method(info: dict | None, name: str,
+                          writable: bool = True) -> dict | None:
+        """按属性名取 method(siid/piid)；找不到返回 None。
+
+        `writable=True` 只匹配可写属性（用于写入）；`writable=False`
+        只匹配可读属性（用于读取状态，如窗帘的 current-position）。
+        """
+        if not info:
+            return None
+        for prop in info.get("properties", []):
+            if prop.get("name") != name:
+                continue
+            rw = prop.get("rw", "") or ""
+            if writable:
+                if "w" in rw:
+                    return prop.get("method")
+            else:
+                if "r" in rw:
+                    return prop.get("method")
+        return None
+
     # ---------- 环境读数（卡片副标题展示用） ----------
 
     def read_metrics(self, dids: list[str]) -> dict[str, str | None]:
@@ -665,6 +727,9 @@ class MijiaService:
                 # 读数失败只影响副标题展示，不值得打断主流程
                 return {did: None for did in dids}
             for item in rets:
+                # 与 read_props 相同的防御：跳过非 dict 元素，避免偶发崩溃
+                if not isinstance(item, dict):
+                    continue
                 entry = key_to_metric.get(
                     (str(item.get("did")), item.get("siid"), item.get("piid"))
                 )
@@ -697,9 +762,15 @@ class MijiaService:
             return []
         result: list[dict] = []
         for item in raw_items or []:
+            if not isinstance(item, dict):
+                continue
             if item.get("is_ignore"):
                 continue
-            detail = item.get("details") or {}
+            detail = item.get("details")
+            # 上游个别耗材项的 details 字段可能是 list 而非 dict，
+            # 直接 .get 会裸抛 AttributeError 拖垮整批加载，先做类型防御
+            if not isinstance(detail, dict):
+                detail = {}
             try:
                 value = float(detail.get("value"))
             except (TypeError, ValueError):
