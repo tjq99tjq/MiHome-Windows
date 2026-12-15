@@ -217,8 +217,8 @@ class MijiaService:
     def list_devices(self) -> list[DeviceInfo]:
         """拉取全部家庭和共享设备并补齐房间归属。
 
-        设备信息本身不含房间字段，参照 CLI 的实现思路：
-        遍历每个家庭的 roomlist[].dids[] 反查出 did -> (家庭, 房间)。
+        按设备的家庭编号匹配家庭，房间列表只补充该家庭下的房间。
+        无家庭编号的共享设备仍可通过房间列表定位。
         """
         try:
             homes = self._api.get_homes_list()
@@ -226,16 +226,26 @@ class MijiaService:
         except Exception as exc:
             raise _wrap_error(exc, "获取设备列表失败") from exc
 
-        location: dict[str, tuple[str, str]] = {}
+        home_names = {str(h["id"]): h["name"] for h in homes
+                      if h.get("id") not in (None, "")}
+        rooms = {}
+        locations = {}
         for home in homes:
-            for room in home.get("roomlist", []):
-                for did in room.get("dids", []) or []:
-                    location[str(did)] = (home["name"], room["name"])
+            for room in home.get("roomlist") or []:
+                for key in room.get("dids") or []:
+                    did = str(key)
+                    rooms[(str(home.get("id")), did)] = room["name"]
+                    locations[did] = (home["name"], room["name"])
 
         result = []
         for d in devices:
             did = str(d["did"])
-            home_name, room_name = location.get(did, ("未知", "未知"))
+            home_id = str(d.get("home_id"))
+            if home_id in home_names:
+                home_name = home_names[home_id]
+                room_name = rooms.get((home_id, did)) or "未分配房间"
+            else:
+                home_name, room_name = locations.get(did, ("未知", "未知"))
             result.append(DeviceInfo(
                 did=did,
                 name=d.get("name", did),

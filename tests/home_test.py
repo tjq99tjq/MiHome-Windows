@@ -41,4 +41,20 @@ with TemporaryDirectory() as tmp:
     window._room_initialized = False
     MainWindow._apply_devices(window, devices)
     assert window._current_home == _ALL_HOMES
+# 设备无房间、家庭编号与房间记录冲突、共享设备、完全无法归属的设备。
+from app.core.service import MijiaService
+import threading
+service = object.__new__(MijiaService)
+service._lock = threading.RLock()
+service._api = Mock()
+service._api.get_homes_list.return_value = [
+    {"id": 1, "name": "甲", "roomlist": [{"name": "卧室", "dids": ["a", "b", "c"]}]},
+    {"id": "2", "name": "乙", "roomlist": []}]
+service._api.get_devices_list.return_value = [
+    {"did": "a", "home_id": "1"}, {"did": "b", "home_id": 2}, {"did": "d", "home_id": 2}]
+service._api.get_shared_devices_list.return_value = [{"did": "c"}, {"did": "e"}]
+places = {d.did: (d.home_name, d.room_name) for d in service.list_devices()}
+assert places["a"] == places["c"] == ("甲", "卧室")
+assert places["b"] == places["d"] == ("乙", "未分配房间")
+assert places["e"] == ("未知", "未知")
 print("OK")

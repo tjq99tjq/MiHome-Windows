@@ -20,7 +20,8 @@ from app.core.models import DeviceInfo
 #
 # 版本 2：DeviceInfo 增加 spec_type 字段（上游 5.x 起按规格 URN 拉 spec）；
 # 旧版缓存缺该字段会让"隐藏无功能设备"误判，直接作废重新拉取
-_CACHE_VERSION = 3
+# 版本4：旧版未归属家庭的设备需要重新读取家庭编号。
+_CACHE_VERSION = 4
 _FILENAME = "devices_cache.json"
 
 
@@ -36,13 +37,15 @@ def load() -> tuple[list[DeviceInfo], dict[str, bool | None], dict[str, str]] | 
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(raw, dict) or raw.get("version") != _CACHE_VERSION:
+    if not isinstance(raw, dict) or raw.get("version") not in (3, _CACHE_VERSION):
         return None
     items = raw.get("devices")
     if not isinstance(items, list):
         return None
     try:
         devices = [DeviceInfo(**item) for item in items]
+        if raw["version"] == 3 and any(d.home_name == "未知" for d in devices):
+            return None
     except TypeError:
         return None
     known_raw = raw.get("known_power")
