@@ -2049,7 +2049,7 @@ class _BoardCard(QFrame):
         if power is None:
             return None
         btn = PowerButton(28, icon_size=22)
-        btn.bind_curtain(self._device)
+        btn.bind_curtain(self._device, self._sub)
         btn.set_state(power)
         btn.set_online(self._online)
         btn.clicked.connect(
@@ -2084,7 +2084,8 @@ class _BoardCard(QFrame):
         return f"{dev.room_name} | {metrics}" if metrics else dev.room_name
 
     def set_subtitle(self, text: str) -> None:
-        self._sub.setText(text)
+        if not self._device.curtain:
+            self._sub.setText(text)
 
     def set_power_state(self, state: bool | None) -> None:
         if self._power_btn is None:

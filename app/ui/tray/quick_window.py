@@ -286,7 +286,7 @@ class TrayQuickWindow(QDialog):
             if sub is None or not shiboken6.isValid(sub):
                 continue
             dev = next((d for d in self._devices if d.did == did), None)
-            if dev is None:
+            if dev is None or dev.curtain:
                 continue
             if dev.online:
                 sub_text = f"{dev.room_name} | {text}" if text else dev.room_name
@@ -645,8 +645,6 @@ class TrayQuickWindow(QDialog):
 
         known = self._known_power.get(dev.did)
         avail = self._card_text_width(known is not None)
-        if dev.curtain and avail is not None:
-            avail = max(1, avail - 42)
 
         text_col = QVBoxLayout()
         text_col.setSpacing(2)
@@ -679,7 +677,7 @@ class TrayQuickWindow(QDialog):
         btn = None
         if known is not None or dev.curtain:
             btn = PowerButton(28, icon_size=22)
-            btn.bind_curtain(dev)
+            btn.bind_curtain(dev, sub)
             btn.set_state(known)
             def _on_toggle(checked=False, d=dev.did, b=btn):
                 # 已知状态直接写反值（省一次读往返）+ 立刻翻转按钮，

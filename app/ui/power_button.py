@@ -14,7 +14,7 @@
 
 import time
 from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QPainter, QPainterPath, QPen, QColor
 from app.core.service import curtain_positions
 from PySide6.QtWidgets import QPushButton
 
@@ -56,12 +56,14 @@ class PowerButton(QPushButton):
         self.setEnabled(self._online and not busy)
         self._apply()
 
-    def bind_curtain(self, device):
+    def bind_curtain(self, device, subtitle):
         if not device.curtain:
             return
         self._curtain_did = device.did
+        self._room = device.room_name
+        self._subtitle = subtitle
+        self._position = None
         self.setIcon(QIcon())
-        self.setFixedSize(70, 46 if self._size >= 36 else 38)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._render_position)
         self._timer.start(1000)
@@ -70,28 +72,62 @@ class PowerButton(QPushButton):
     def _render_position(self):
         stamp, pos = curtain_positions.get(self._curtain_did, (0, None))
         valid = pos is not None and time.monotonic() - stamp < 30
+        action = ""
         if not self._online:
-            text = "离线"
+            label = "离线"
         elif not valid:
-            text = "状态未知"
+            label = "状态未知"
         elif self._busy or self._state != (pos > 0):
-            text = "更新中…"
+            label = "更新中…"
         else:
-            label = "已闭合" if pos == 0 else "已拉开" if pos == 100 else f"开度{pos}%"
-            text = label + ("\n点击合上" if pos else "\n点击拉开")
-        self.setEnabled("\n" in text)
-        if self.text() != text:
-            self.setText(text)
-            self.setAccessibleName(text.replace("\n", "，"))
-            self.setToolTip(self.accessibleName())
+            label = "全关" if pos == 0 else "全开" if pos == 100 else f"{pos}%"
+            action = "点击合上" if pos else "点击拉开"
+        self.setEnabled(bool(action))
+        self._position = pos if action else None
+        info = "，".join(filter(None, (label, action)))
+        self.setAccessibleName(info)
+        self.setToolTip(info)
+        self._subtitle.setText(" | ".join(filter(None, (self._room, label))))
+        self.update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not hasattr(self, "_curtain_did"):
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.scale(self.width() / 36, self.height() / 36)
+        pen = QPen(QColor(SiColors.TEXT_PRIMARY if self.isEnabled() else SiColors.ICON_DIM), 1.65)
+        pen.setCapStyle(Qt.RoundCap)
+        pen.setJoinStyle(Qt.RoundJoin)
+        painter.setPen(pen)
+        painter.drawLine(9, 10, 27, 10)
+        if self._position is None:
+            painter.drawLine(15, 19, 21, 19)
+        else:
+            # 两片帘布从中心向两侧收拢，留白宽度随实际开度变化。
+            edge = 18 - self._position * 0.047
+            for side in (1, -1):
+                painter.save()
+                painter.translate(18, 0)
+                painter.scale(side, 1)
+                painter.translate(-18, 0)
+                path = QPainterPath()
+                path.moveTo(10.5, 10)
+                path.lineTo(10.5, 25.5)
+                path.quadTo((10.5 + edge) / 2, 23.5, edge, 25.5)
+                path.lineTo(edge, 10)
+                painter.drawPath(path)
+                painter.restore()
+        painter.end()
 
     def _apply(self) -> None:
         if hasattr(self, "_curtain_did"):
             self.setStyleSheet(
-                f"QPushButton#powerBtn {{background:{SiColors.SURFACE};"
-                f"color:{SiColors.TEXT_PRIMARY}; border:1px solid {SiColors.LINE};"
-                "border-radius:9px; font-size:12px; padding:0;}"
-                f"QPushButton#powerBtn:hover {{border-color:{SiColors.THEME};}}")
+                f"QPushButton#powerBtn {{background:{SiColors.STATE_OFF};"
+                f"border:none; border-radius:{self._size // 2}px; padding:0;}}"
+                f"QPushButton#powerBtn:hover {{background:{SiColors.SURFACE_PRESSED};}}"
+                f"QPushButton#powerBtn:pressed {{background:{SiColors.PRESSED};}}")
             self._render_position()
             return
         radius = self._size // 2

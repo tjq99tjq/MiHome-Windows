@@ -23,13 +23,17 @@ svc._specs_for = lambda ids: {"demo": {"properties": [
                              ("current-position", "r", 2, 3)]]}}
 card = DeviceCard(dev)
 card.show()
-for position, label in [(0, "已闭合"), (60, "开度60%"), (100, "已拉开")]:
+for position, label in [(0, "全关"), (60, "60%"), (100, "全开")]:
     svc._api.get_devices_prop.return_value = [
         dict(did="demo", siid=2, piid=3, code=0, value=position)]
     state = svc.power_state("demo")
     assert state is (position > 0)
     card.set_power_state(state)
-    assert card._power_btn.text() == label + ("\n点击合上" if state else "\n点击拉开")
+    assert not card._power_btn.text()
+    assert card._sub_label.text() == "书房 | " + label
+    assert card._power_btn.toolTip().endswith("点击合上" if state else "点击拉开")
+    assert card._power_btn.width() == card._power_btn.height()
+    assert not card.grab().isNull()
     svc.set_power_state("demo", not state)
     svc._api.set_devices_prop.assert_called_with([
         dict(did="demo", siid=2, piid=1, value=int(state))])

@@ -122,7 +122,6 @@ class DeviceCard(SiRowCard):
         self.muteStretchWidget()
 
         self._power_btn = PowerButton(_POWER_BTN_SIZE, icon_size=24)
-        self._power_btn.bind_curtain(device)
         self._power_btn.clicked.connect(lambda: self.power_clicked.emit(device.did))
         # 列表接口不带开关信息，先隐藏电源钮；后台探测确认设备
         # 有可写开关属性后再显示并回填真实状态
@@ -142,6 +141,7 @@ class DeviceCard(SiRowCard):
         self._name_label.setToolTip(device.name)
 
         self._sub_label = QLabel(self._sub_text())
+        self._power_btn.bind_curtain(device, self._sub_label)
         self._sub_label.setFont(QFont("Microsoft YaHei UI", 11))
         sub_color = SiColors.TEXT_SECONDARY if self._online else SiColors.OFFLINE_SUB
         self._sub_label.setStyleSheet(
@@ -294,7 +294,8 @@ class DeviceCard(SiRowCard):
         # 离线设备不展示温湿度，读数可能是旧缓存
         if not self._online:
             return
-        self._sub_label.setText(self._sub_text(text))
+        if not self.device.curtain:
+            self._sub_label.setText(self._sub_text(text))
 
     def set_busy(self, busy: bool) -> None:
         self._busy = busy
