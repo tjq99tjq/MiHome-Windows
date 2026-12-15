@@ -19,6 +19,7 @@ import json
 import logging
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -56,6 +57,10 @@ _SUB_DEVICE_SUFFIX = re.compile(r"\.s(\d+)$")
 _UNSUPPORTED_PROP_CODES = {-704002000}
 # spec 并发拉取线程数；目标是 miot-spec.org 的独立请求，无会话竞争
 _SPEC_WORKERS = 8
+
+
+# 仅保留本次进程实际读取的开度，避免把磁盘里的布尔开关当成位置。
+curtain_positions: dict[str, tuple[float, int]] = {}
 
 
 class ServiceError(Exception):
@@ -494,7 +499,7 @@ class MijiaService:
         子 did：那样每次都会白等约 6 秒才拿到拒绝。
         """
         info = self._specs_for([did]).get(did)
-        if info and self._is_curtain_like(info):
+        if self._device_index.get(did, ("",))[0] == "xiaomi.curtain.acn012":
             # 窗帘没有可用的 on 电源属性（写 True 读回 False、不驱动电机），
             # 卡片电源开关的开关语义映射到 motor-control：开→打开(0)、关→关闭(1)
             method = self._find_prop_method(info, "motor-control")
@@ -507,7 +512,7 @@ class MijiaService:
             raise ServiceError("设备不支持开关控制")
         self._write_power(self._switch_target(did), method, state)
 
-    def _write_power(self, did: str, method: dict, state: bool) -> None:
+    def _write_power(self, did: str, method: dict, state: bool | int) -> None:
         try:
             rets = self._api.set_devices_prop(
                 [{"did": did, **method, "value": state}]
@@ -549,7 +554,7 @@ class MijiaService:
         curtain_pos: set[str] = set()  # 窗帘类设备：用 current-position>0 判定"开"
         for did in dids:
             info = spec_map.get(did)
-            if info and self._is_curtain_like(info):
+            if self._device_index.get(did, ("",))[0] == "xiaomi.curtain.acn012":
                 # 窗帘没有可用的 on 电源属性（写 True 读回 False、不驱动电机），
                 # 卡片电源开关的状态改用当前位置判定：>0 即视为已打开
                 method = self._find_prop_method(info, "current-position", writable=False)
@@ -599,7 +604,15 @@ class MijiaService:
                     item = rets[index]          # 响应缺 siid 时按顺序对齐
                 if item is not None and item.get("code") == 0:
                     if owner in curtain_pos:
-                        result[owner] = bool(item["value"] > 0)
+                        pos = item.get("value")
+                        if (type(pos) in (int, float) and 0 <= pos <= 100
+                                and item.get("did") == target_of[owner]
+                                and item.get("siid") == method["siid"]
+                                and item.get("piid", method["piid"]) == method["piid"]):
+                            curtain_positions[owner] = (time.monotonic(), round(pos))
+                            result[owner] = pos > 0
+                        else:
+                            curtain_positions.pop(owner, None)
                     else:
                         result[owner] = bool(item["value"])
                 else:
@@ -607,6 +620,7 @@ class MijiaService:
                     # "确认没有开关能力"，一旦落进记忆，这台设备就再也不会
                     # 被轮询（force=True 会跳过 None），按钮永久消失。
                     # 这里只把它列进待兜底清单，兜底仍失败就不写进结果。
+                    curtain_positions.pop(owner, None)
                     failed.append((owner, item))
 
         # 读不到的逐台留一次线索（不按轮询刷屏）
@@ -729,21 +743,6 @@ class MijiaService:
             if 0 <= index < len(props):
                 return props[index]["method"]
         return props[0]["method"]
-
-    @staticmethod
-    def _is_curtain_like(info: dict | None) -> bool:
-        """窗帘类设备：spec 含可写 motor-control 属性的设备。
-
-        米家窗帘没有可用的 on 电源属性（写 True 读回 False、不驱动电机），
-        卡片电源开关的状态与写入都应重定向到 motor-control / current-position。
-        仅在 spec 就绪时判定；spec 缺失返回 False 走原 on 逻辑。
-        """
-        if not info:
-            return False
-        return any(
-            prop.get("name") == "motor-control" and "w" in prop.get("rw", "")
-            for prop in info.get("properties", [])
-        )
 
     @staticmethod
     def _find_prop_method(info: dict | None, name: str,

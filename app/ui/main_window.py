@@ -802,6 +802,12 @@ class MainWindow(QMainWindow):
             self.load_devices()
             return
         devices, known_power, metrics = cached
+        selections = settings_store.get_metrics_selection()
+        for d in devices:
+            if d.curtain:
+                known_power.pop(d.did, None)
+            if not d.climate_sensor and d.did not in selections:
+                metrics.pop(d.did, None)
         self._known_power.update(known_power)
         self._metrics.update(metrics)
         self._show_status("已从本地缓存加载，点击右上角菜单刷新可同步最新设备")
@@ -1528,29 +1534,21 @@ class MainWindow(QMainWindow):
         self._update_status_pills(subset)
 
     def _update_status_pills(self, subset: list[DeviceInfo]) -> None:
-        """刷新环境状态胶囊。
-
-        温湿度按"第一个有读数的设备"取值：全屋时是列表里第一台温湿度计，
-        切到某个房间后自然变成该房间内的第一台，不需要额外聚合。
-        开启数只统计当前范围内状态确认为开的设备。
-        """
-        # 取第一个能读到温湿度的设备。这里读 _climate 里的原始值，
-        # 不能解析副标题文案：那可能已被改成显示功率，解析出来是错的
-        temp_text = ""
-        humidity_text = ""
-        for device in subset:
-            values = self._climate.get(device.did)
-            if not values:
-                continue
-            if not temp_text and "temperature" in values:
+        # 同一台在线温湿度计提供两项数值。优先温湿度计3，避免混用开关温度。
+        temp_text = humidity_text = ""
+        source = ""
+        sensors = sorted((d for d in subset if d.online and d.climate_sensor),
+                         key=lambda d: d.model != "miaomiaoce.sensor_ht.t9")
+        for device in sensors:
+            values = self._climate.get(device.did) or {}
+            humidity = values.get("relative-humidity", values.get("humidity"))
+            if "temperature" in values and humidity is not None:
                 temp_text = format_metric("temperature", values["temperature"])
-            if not humidity_text:
-                for key in ("relative-humidity", "humidity"):
-                    if key in values:
-                        humidity_text = format_metric(key, values[key])
-                        break
-            if temp_text and humidity_text:
+                humidity_text = format_metric("relative-humidity", humidity)
+                source = f"{device.room_name} · {device.name}"
                 break
+        for pill in (self._temp_pill, self._humidity_pill):
+            pill.setToolTip(source)
         self._temp_pill.setText(temp_text)
         self._temp_pill.setVisible(bool(temp_text))
         self._humidity_pill.setText(humidity_text)
@@ -1610,7 +1608,7 @@ class MainWindow(QMainWindow):
                 "metrics": self._metrics.get(d.did),
                 "icon": icon_store.icon_path(d.model),
             }
-            for d in self._visible_subset() if self._metrics.get(d.did)
+            for d in self._visible_subset() if d.online and d.climate_sensor and self._metrics.get(d.did)
         ]
         self._open_status_panel("温湿度", f"{len(rows)} 台设备有读数", [("", rows)])
 
@@ -1705,7 +1703,8 @@ class MainWindow(QMainWindow):
                 return
         else:
             # 轮询仅针对已确认有开关能力的设备，避免无开关设备无效请求
-            dids = [d for d in dids if self._known_power.get(d) is not None]
+            curtains = {d.did for d in self._all_devices if d.curtain}
+            dids = [d for d in dids if d in curtains or self._known_power.get(d) is not None]
             if not dids:
                 return
         self._poll_in_flight = True
@@ -1794,7 +1793,7 @@ class MainWindow(QMainWindow):
         visible = self._visible_devices()
         dids = [
             d.did for d in visible
-            if self._known_power.get(d.did) is None or d.did in selections
+            if d.online and (d.climate_sensor or d.did in selections)
         ]
         if not dids:
             return
@@ -1802,7 +1801,7 @@ class MainWindow(QMainWindow):
         # 改过的副标题文案里反推。候选集取整个可见范围，规格里没有
         # 温湿度属性的会被服务层跳过，不会带来额外请求
         climate: dict[str, dict[str, float]] = {}
-        candidates = [d.did for d in visible]
+        candidates = [d.did for d in visible if d.online and d.climate_sensor]
         self._jobs.submit(
             lambda: self._service.read_metrics(
                 dids, selections, climate, candidates),
@@ -1896,6 +1895,8 @@ class MainWindow(QMainWindow):
             return
         # 用 in 判断而不是取值的真假：用户选择"不外显"时值是空列表，
         # 那也是自定义设置，不该被详情页回传的温湿度覆盖
+        if not any(d.did == did and d.climate_sensor for d in self._all_devices):
+            return
         if did in settings_store.get_metrics_selection():
             return
         if self._metrics.get(did) == text:

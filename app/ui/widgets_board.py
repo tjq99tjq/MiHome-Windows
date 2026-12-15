@@ -2049,6 +2049,7 @@ class _BoardCard(QFrame):
         if power is None:
             return None
         btn = PowerButton(28, icon_size=22)
+        btn.bind_curtain(self._device)
         btn.set_state(power)
         btn.set_online(self._online)
         btn.clicked.connect(

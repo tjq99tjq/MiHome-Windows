@@ -122,10 +122,11 @@ class DeviceCard(SiRowCard):
         self.muteStretchWidget()
 
         self._power_btn = PowerButton(_POWER_BTN_SIZE, icon_size=24)
+        self._power_btn.bind_curtain(device)
         self._power_btn.clicked.connect(lambda: self.power_clicked.emit(device.did))
         # 列表接口不带开关信息，先隐藏电源钮；后台探测确认设备
         # 有可写开关属性后再显示并回填真实状态
-        self._power_btn.hide()
+        self._power_btn.setHidden(not device.curtain)
         self._power_btn.set_online(self._online)
 
         name_color = SiColors.TEXT_PRIMARY if self._online else SiColors.OFFLINE_TEXT
@@ -239,7 +240,7 @@ class DeviceCard(SiRowCard):
         先放完整名字，等下一次 resize 或 show 再排。
         """
         icon_w = (_ICON_SIZE + 6) if self._icon_label.isVisible() else 0
-        room = self.width() - 12 - 14 - icon_w - _POWER_BTN_SIZE
+        room = self.width() - 12 - 14 - icon_w - self._power_btn.width()
         # 取标签宽度与卡片剩余宽度的较小值：离屏渲染等场景下标签
         # 可能拿到超出卡片的宽度，直接用会把文字算成放得下
         width = min(self._name_label.width(), room)

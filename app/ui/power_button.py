@@ -12,7 +12,10 @@
 （THEME_DIM / STATE_OFF），而不是抹掉状态。
 """
 
-from PySide6.QtCore import QSize, Qt
+import time
+from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QIcon
+from app.core.service import curtain_positions
 from PySide6.QtWidgets import QPushButton
 
 import qtawesome as qta
@@ -53,7 +56,44 @@ class PowerButton(QPushButton):
         self.setEnabled(self._online and not busy)
         self._apply()
 
+    def bind_curtain(self, device):
+        if not device.curtain:
+            return
+        self._curtain_did = device.did
+        self.setIcon(QIcon())
+        self.setFixedSize(70, 46 if self._size >= 36 else 38)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._render_position)
+        self._timer.start(1000)
+        self.set_online(device.online)
+
+    def _render_position(self):
+        stamp, pos = curtain_positions.get(self._curtain_did, (0, None))
+        valid = pos is not None and time.monotonic() - stamp < 30
+        if not self._online:
+            text = "离线"
+        elif not valid:
+            text = "状态未知"
+        elif self._busy or self._state != (pos > 0):
+            text = "更新中…"
+        else:
+            label = "已闭合" if pos == 0 else "已拉开" if pos == 100 else f"开度{pos}%"
+            text = label + ("\n点击合上" if pos else "\n点击拉开")
+        self.setEnabled("\n" in text)
+        if self.text() != text:
+            self.setText(text)
+            self.setAccessibleName(text.replace("\n", "，"))
+            self.setToolTip(self.accessibleName())
+
     def _apply(self) -> None:
+        if hasattr(self, "_curtain_did"):
+            self.setStyleSheet(
+                f"QPushButton#powerBtn {{background:{SiColors.SURFACE};"
+                f"color:{SiColors.TEXT_PRIMARY}; border:1px solid {SiColors.LINE};"
+                "border-radius:9px; font-size:12px; padding:0;}"
+                f"QPushButton#powerBtn:hover {{border-color:{SiColors.THEME};}}")
+            self._render_position()
+            return
         radius = self._size // 2
         if not self._online:
             self.setIcon(qta.icon('mdi.power', color=SiColors.ICON_DIM))

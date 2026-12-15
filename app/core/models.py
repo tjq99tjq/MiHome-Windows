@@ -28,6 +28,15 @@ class DeviceInfo:
     # 云端原始名称：用户自定义名称覆盖 name 后，恢复默认时从这里取值
     cloud_name: str = ""
 
+    @property
+    def climate_sensor(self):
+        return (":device:temperature-humidity-sensor:" in self.spec_type
+                or ".sensor_ht." in self.model)
+
+    @property
+    def curtain(self):
+        return self.model == "xiaomi.curtain.acn012"
+
 
 @dataclass
 class PropInfo:

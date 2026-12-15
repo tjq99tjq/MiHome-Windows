@@ -1,3 +1,15 @@
+# MiHome-Windows 窗帘与温湿度显示改进
+
+本分支基于[上游0.5.0](https://github.com/huanyuejue/MiHome-Windows/tree/0.5.0)，沿用GPL-3.0-or-later许可。原始适配保留在[窗帘控制历史分支](https://github.com/tjq99tjq/MiHome-Windows/tree/curtain-0.4)。
+
+- 小米窗帘电机（`xiaomi.curtain.acn012`）的卡片读取当前位置，点击时控制电机。上行显示已闭合、开度百分比或已拉开，下行标明点击动作。部分拉开时默认合上。30秒未取得新读数时停用按钮，等待读数恢复。
+- 默认仅在温湿度计卡片显示温湿度。房间概览从同一台在线温湿度计取两项数据，优先选择米家智能温湿度计3，悬停可查看来源。保留用户主动选择的外显字段。
+- 忽略接口返回的异常列表项，避免单条异常影响其他设备。
+
+使用下方源码运行方式。上游安装包不包含本分支改动。可用`python -m tests.curtain_test`运行模拟测试，测试不会操作真实设备。
+
+---
+
 # MiHome-Windows
 
 米家设备的 Windows 桌面控制端。基于 [mijiaAPI](https://github.com/Do1e/mijia-api)

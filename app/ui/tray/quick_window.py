@@ -54,6 +54,8 @@ class TrayQuickWindow(QDialog):
         self._jobs = jobs
         self._devices: list[DeviceInfo] = []
         self._known_power: dict[str, bool | None] = {}
+        self._curtain_timer = QTimer(self)
+        self._curtain_timer.timeout.connect(self._refresh_curtains)
         self._metrics: dict[str, str | None] = {}
         self._sub_labels: dict[str, QLabel] = {}
         self._sub_widths: dict[str, int] = {}
@@ -450,12 +452,21 @@ class TrayQuickWindow(QDialog):
                 return
         self.hide_animated()
 
+    def _refresh_curtains(self):
+        tracked = getattr(self, "_tray_dids", []) or []
+        dids = [d.did for d in self._devices if d.curtain and d.online and d.did in tracked]
+        if dids:
+            self.refresh_power(dids)
+
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
+        self._curtain_timer.start(3000)
+        self._refresh_curtains()
         # 延迟安装，避免托盘那一下 MouseButtonPress 立刻又触发隐藏
         QTimer.singleShot(120, self._install_outside_filter)
 
     def hideEvent(self, event) -> None:  # noqa: N802
+        self._curtain_timer.stop()
         self._tray_visible = False
         self._typewriter.stop()
         self._remove_outside_filter()
@@ -634,6 +645,8 @@ class TrayQuickWindow(QDialog):
 
         known = self._known_power.get(dev.did)
         avail = self._card_text_width(known is not None)
+        if dev.curtain and avail is not None:
+            avail = max(1, avail - 42)
 
         text_col = QVBoxLayout()
         text_col.setSpacing(2)
@@ -664,8 +677,9 @@ class TrayQuickWindow(QDialog):
         lay.addLayout(text_col, stretch=1)
 
         btn = None
-        if known is not None:
+        if known is not None or dev.curtain:
             btn = PowerButton(28, icon_size=22)
+            btn.bind_curtain(dev)
             btn.set_state(known)
             def _on_toggle(checked=False, d=dev.did, b=btn):
                 # 已知状态直接写反值（省一次读往返）+ 立刻翻转按钮，
