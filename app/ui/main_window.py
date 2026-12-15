@@ -2155,8 +2155,12 @@ class MainWindow(QMainWindow):
         self._rebuild_grid()
         self._scroll.verticalScrollBar().setValue(0)
 
-    def _category_header(self, title, count):
+    def _category_header(self, title, count, span):
+        from app.ui.device_card import _CARD_FIXED_WIDTH
+
         header = QWidget()
+        # 分隔线只占本组卡片的实际宽度，避免少量设备被拉开到窗口两端。
+        header.setFixedWidth(span * _CARD_FIXED_WIDTH + (span - 1) * self._grid.horizontalSpacing())
         layout = QHBoxLayout(header)
         layout.setContentsMargins(2, 0, 0, 0)
         layout.setSpacing(10)
@@ -2211,7 +2215,7 @@ class MainWindow(QMainWindow):
                 used = 0
             first_row = rows + int(bool(title))
             if title:
-                self._grid.addWidget(self._category_header(title, len(items)), rows, used, 1, span)
+                self._grid.addWidget(self._category_header(title, len(items), span), rows, used, 1, span)
             for index, device in enumerate(items):
                 card = DeviceCard(device)
                 # 记忆里的开关状态与读数立即回显，重建卡片不丢状态

@@ -24,6 +24,7 @@ win = MainWindow()
 for name in ("_refresh_power_states", "_load_card_icons", "_maybe_localize_names", "_load_scenes"):
     setattr(win, name, Mock())
 win.show()
+win.resize(1400, 800)
 app.processEvents()
 calls = []
 def metrics(dids, selections, climate, candidates):
@@ -49,6 +50,14 @@ for room, sensor, temp, hum, count in [("厨房", "3", "20.0°C", "51%", 4), ("�
         positions = [win._grid.getItemPosition(i)[:2] for i in range(win._grid.count())]
         assert len(positions) == len(set(positions))
         assert win._grid.count() == count * (1 + mode)
+        win._grid.activate()
+        cards = sorted(win._cards.values(), key=lambda c: (c.y(), c.x()))
+        assert cards[0].x() == 0
+        for left, right in zip(cards, cards[1:]):
+            if left.y() == right.y():
+                assert right.x() - left.x() == left.width() + win._grid.horizontalSpacing()
+            else:
+                assert right.x() == 0
 win._select_room(_SCENE_TAB)
 assert win._view_switch.isHidden()
 win.request_force_quit()
