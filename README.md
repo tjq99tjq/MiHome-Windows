@@ -1,6 +1,6 @@
 # MiHome-Windows 窗帘与温湿度显示改进
 
-本分支基于[上游0.5.0](https://github.com/huanyuejue/MiHome-Windows/tree/0.5.0)，沿用GPL-3.0-or-later许可。原始适配保留在[窗帘控制历史分支](https://github.com/tjq99tjq/MiHome-Windows/tree/curtain-0.4)。
+本分支基于huanyuejue的MiHome-Windows 0.5.0，沿用GPL-3.0-or-later许可。原始适配保留在[窗帘控制历史分支](https://github.com/tjq99tjq/MiHome-Windows/tree/curtain-0.4)。
 
 - 小米窗帘电机（`xiaomi.curtain.acn012`）的卡片读取当前位置，点击时控制电机。圆形按钮内的帘布随开度变化，房间名旁显示全关、开度百分比或全开，悬停可查看点击动作。部分拉开时默认合上。30秒未取得新读数时停用按钮，等待读数恢复。
 - 默认仅在温湿度计卡片显示温湿度。房间概览从同一台在线温湿度计取两项数据，优先选择米家智能温湿度计3，悬停可查看来源。保留用户主动选择的外显字段。
@@ -39,7 +39,6 @@
 - **界面缩放**：50%–200% 无级调节（叠加在系统缩放之上），需重启生效
 - **开机自启动**：可选，写入当前用户注册表（HKCU Run）
 - **小爱语音**：主界面右下角悬浮按钮，输入文字指令发送给在线小爱音箱，可指定默认输出音箱
-- **版本检测**：启动时自动检查 GitHub Releases 新版本，也可在关于页手动检测
 - **本地缓存**：设置、托盘/工作台配置与设备缓存存放在用户数据目录（详见下方路径说明）
 - **上游可升级**：mijiaAPI 仅作为 PyPI 依赖锁定在 `>=5,<6`，升级后跑 `python -m tests.smoke_test` 即可确认兼容性
 
@@ -50,7 +49,7 @@
 ### 一键运行
 
 ```powershell
-git clone https://github.com/huanyuejue/MiHome-Windows.git
+git clone https://github.com/tjq99tjq/MiHome-Windows.git
 cd MiHome-Windows
 
 # 双击 start.bat，或命令行执行：
@@ -62,7 +61,7 @@ start.bat
 ### 手动运行
 
 ```powershell
-git clone https://github.com/huanyuejue/MiHome-Windows.git
+git clone https://github.com/tjq99tjq/MiHome-Windows.git
 cd MiHome-Windows
 
 python -m venv .venv
@@ -188,7 +187,6 @@ app/
 │   ├── board_store.py          # 桌面挂件配置持久化（设备/列数/透明度/几何）
 │   ├── schedule_store.py       # 定时开关规则持久化
 │   ├── scheduler.py            # 定时判定（纯逻辑：到点/错过，不依赖 Qt）
-│   ├── update_checker.py       # GitHub Releases 新版本检查（后台线程 + 信号）
 │   ├── name_override_store.py  # 自定义设备名称持久化
 │   ├── name_store.py           # 产品页中文商品名缓存
 │   ├── spec_zh.py              # 属性/动作名中文兜底表
@@ -220,12 +218,10 @@ app/
 │   ├── prop_widgets.py         # 属性控件（开关、滑块、下拉框）
 │   ├── power_button.py         # 三态电源按钮（卡片/托盘/详情共用）
 │   ├── overlay_dialog.py       # 遮罩对话框基类（详情/设置/抽屉共用）
-│   ├── about_dialog.py         # 关于对话框（版本信息、手动检测更新）
+│   ├── about_dialog.py         # 关于对话框（版本信息、项目与许可）
 │   ├── settings_dialog.py      # 设置对话框（主题界面/应用功能双分类）
 │   ├── voice_fab.py            # 语音悬浮球
 │   ├── toast.py                # 轻量通知浮层
-│   ├── update_flow.py          # 版本检查界面流程（弹框提示/静默反馈）
-│   ├── update_dialog.py        # 新版本提示对话框（渲染 Release 更新日志）
 │   ├── tooltip.py              # 全局自绘工具提示（跟随应用主题）
 │   ├── smooth_scroll.py        # 全局滚轮缓动滚动
 │   ├── login_dialog.py         # 扫码登录对话框
@@ -250,7 +246,6 @@ tests/
 ├── race_test.py                # 开关状态回弹回归（过期轮询不得覆盖本地操作）
 ├── schedule_test.py            # 定时开关回归（到点/错过/停用/界面接线）
 ├── audio_test.py               # 托盘音响栏回归（音箱下拉/独立偏好/音量渲染）
-├── update_test.py              # 版本检查与提示对话框回归（版本比较/日志渲染）
 ├── dispatch_test.py            # 任务队列优先级与投递顺序回归
 └── subdevice_test.py           # 多键面板虚拟子设备的通道映射回归
 

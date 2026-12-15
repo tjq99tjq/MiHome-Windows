@@ -472,20 +472,10 @@ class SettingsDialog(OverlayDialog):
         _sync_switch(self._hide_toggle)
         hide_row.addWidget(self._hide_toggle)
 
-        # ── 自动检测新版本 ──
-        self._update_item, self._update_label, self._update_desc, update_row = self._make_item(
-            "自动检测新版本",
-            "开启时，会在每次启动应用时自动从 Github 仓库获取新版本信息，"
-            "有则提示更新")
-        self._update_toggle = themed_switch()
-        self._update_toggle.setChecked(settings_store.get_check_update_enabled())
-        _sync_switch(self._update_toggle)
-        update_row.addWidget(self._update_toggle)
-
         return self._build_scroll([
             self._home_item, self._autostart_item, self._speaker_item, self._tray_item,
             self._start_min_item, self._board_item, self._hide_off_item,
-            self._hide_item, self._update_item,
+            self._hide_item,
         ])
 
     # ---------- 分类切换 ----------
@@ -541,7 +531,7 @@ class SettingsDialog(OverlayDialog):
         for item in (self._tray_item, self._start_min_item, self._fab_item,
                      self._scene_item, self._theme_item, self._autostart_item,
                      self._home_item, self._speaker_item, self._hide_item, self._hide_off_item,
-                     self._scale_item, self._update_item, self._board_item,
+                     self._scale_item, self._board_item,
                      self._accent_item, self._tray_icon_item):
             item.setStyleSheet(panel_card)
             # 高度按内容自适应（不固定）：长描述换行后行自然变高，
@@ -553,14 +543,14 @@ class SettingsDialog(OverlayDialog):
         for label in (self._tray_label, self._start_min_label, self._fab_label,
                       self._scene_label, self._theme_label, self._autostart_label,
                       self._home_label, self._speaker_label, self._hide_label, self._hide_off_label,
-                      self._scale_label, self._update_label, self._board_label,
+                      self._scale_label, self._board_label,
                       self._accent_label, self._tray_icon_label):
             label.setStyleSheet(
                 f"color: {SiColors.TEXT_PRIMARY}; background: transparent; font-size: 10pt;")
         for desc in (self._tray_desc, self._start_min_desc, self._fab_desc,
                      self._scene_desc, self._theme_desc, self._autostart_desc,
                      self._home_desc, self._speaker_desc, self._hide_desc, self._hide_off_desc,
-                     self._scale_desc, self._update_desc, self._board_desc,
+                     self._scale_desc, self._board_desc,
                      self._accent_desc, self._tray_icon_desc):
             desc.setStyleSheet(
                 f"color: {SiColors.TEXT_SECONDARY}; background: transparent; font-size: 7pt;")
@@ -804,7 +794,6 @@ class SettingsDialog(OverlayDialog):
         settings_store.set_hide_offline_devices(self._hide_off_toggle.isChecked())
         board_store.set_enabled(self._board_toggle.isChecked())
         settings_store.set_show_scene_tab(self._scene_toggle.isChecked())
-        settings_store.set_check_update_enabled(self._update_toggle.isChecked())
         settings_store.set_theme_mode(self._pending_mode)
         # 主题色：与默认绿相同时存空串，保留"跟随默认"的语义
         accent = (self._pending_accent or "").lower()

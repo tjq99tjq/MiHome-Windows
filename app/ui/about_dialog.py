@@ -4,8 +4,7 @@
 """关于对话框：应用信息、上游依赖与开源许可。
 
 版式按信息层级分区：标题区给出应用身份与版本，正文说明产品定位，
-「上游依赖」「开源许可」各自收进独立卡片并整卡可点跳转，底部只留
-「检查更新」与「GitHub」两个操作入口。
+「上游依赖」「开源许可」各自收进独立卡片并整卡可点跳转，底部提供项目链接。
 """
 
 from PySide6.QtCore import QSize, QUrl, Qt, Signal
@@ -23,16 +22,13 @@ import qtawesome as qta
 from app import __version__, resource_path
 from app.ui.overlay_dialog import OverlayDialog
 from app.ui.si_theme import (
-    PRIMARY_TEXT,
     SiColors,
-    primary_button_qss,
     secondary_button_qss,
 )
-from app.ui.toast import Toast
 
-GITHUB_URL = "https://github.com/huanyuejue/MiHome-Windows"
+GITHUB_URL = "https://github.com/tjq99tjq/MiHome-Windows"
 MIJIA_API_URL = "https://github.com/Do1e/mijia-api"
-LICENSE_URL = "https://github.com/huanyuejue/MiHome-Windows/blob/main/LICENSE"
+LICENSE_URL = f"{GITHUB_URL}/blob/HEAD/LICENSE"
 
 # 与 pyproject.toml 的 project.license 保持一致
 LICENSE_ID = "GPL-3.0-or-later"
@@ -198,16 +194,10 @@ class AboutDialog(OverlayDialog):
 
         lay.addStretch(1)
 
-        # ---- 操作入口：右对齐，只留检查更新与仓库 ----
+        # ---- 项目仓库 ----
         btn_row = QHBoxLayout()
         btn_row.setSpacing(10)
         btn_row.addStretch(1)
-        self._update_btn = QPushButton(" 检测更新")
-        self._update_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._update_btn.setIconSize(QSize(16, 16))
-        self._update_btn.clicked.connect(self._check_update)
-        self._checking = False
-        btn_row.addWidget(self._update_btn)
         self._github_btn = QPushButton(" GitHub")
         self._github_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._github_btn.setIconSize(QSize(16, 16))
@@ -233,43 +223,6 @@ class AboutDialog(OverlayDialog):
         icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         badge_lay.addWidget(icon)
         return badge, icon
-
-    # ---------- 交互 ----------
-
-    def _check_update(self) -> None:
-        # 请求在途时忽略重复点击，避免叠发多个网络请求
-        if self._checking:
-            return
-        self._checking = True
-        self._update_btn.setEnabled(False)
-        self._update_btn.setText(" 检查中…")
-
-        def _restore() -> None:
-            self._checking = False
-            if self._update_btn is not None:
-                self._update_btn.setEnabled(True)
-                self._update_btn.setText(" 检测更新")
-                self._update_btn.setIcon(
-                    qta.icon("mdi.update", color=PRIMARY_TEXT))
-
-        def _finish(info, error) -> None:
-            checker.deleteLater()
-            _restore()
-            if error is not None:
-                Toast.info(self, f"检查更新失败：{error}", 4000)
-                return
-            from app import __version__
-            from app.core.update_checker import is_newer
-            if info is None or not is_newer(info.tag, __version__):
-                Toast.info(self, "当前已是最新版本", 2500)
-                return
-            from app.ui.update_flow import prompt_new_version
-            prompt_new_version(self, info)
-
-        from app.core.update_checker import UpdateChecker
-        checker = UpdateChecker(self)
-        checker.check_finished.connect(_finish)
-        checker.check()
 
     # ---------- 样式 ----------
 
@@ -335,8 +288,6 @@ class AboutDialog(OverlayDialog):
                 qta.icon("mdi.chevron-right", color=SiColors.TEXT_MUTED).pixmap(20, 20))
             arrow.setStyleSheet("background: transparent;")
 
-        self._update_btn.setStyleSheet(primary_button_qss("8px 20px"))
-        self._update_btn.setIcon(qta.icon("mdi.update", color=PRIMARY_TEXT))
         self._github_btn.setStyleSheet(secondary_button_qss("8px 20px"))
         self._github_btn.setIcon(
             qta.icon("mdi.github", color=SiColors.TEXT_PRIMARY))
