@@ -29,6 +29,7 @@ from app.core import name_override_store, workbench_store
 from app.core.models import DeviceDetail, DeviceInfo, PropInfo
 from app.core.service import MijiaService, format_metrics_text
 from app.ui.add_drawer import AddDrawer
+from app.ui.ac_controls import AcSection, controls_for
 from app.ui.prop_widgets import (
     GroupSection,
     build_prop_section,
@@ -328,7 +329,9 @@ class WorkbenchPanel(QWidget):
         self._rename_btn.show()
         self._apply_display_name()
         self._build_module_defs(detail)
-        keys = workbench_store.load(detail.did)
+        ac_keys = [key for key in self._ac_controls if key in self._module_builders]
+        keys = (workbench_store.ac_layout(detail.did, ac_keys) if ac_keys
+                else workbench_store.load(detail.did))
         # 预置开关：首次进入且存在可写开关时自动加入
         if keys is None:
             pre = self._default_keys()
@@ -459,6 +462,7 @@ class WorkbenchPanel(QWidget):
         return raw.strip()
 
     def _build_module_defs(self, detail: DeviceDetail) -> None:
+        self._ac_controls = controls_for(detail)
         self._module_defs.clear()
         self._module_builders.clear()
         self._current_groups.clear()
@@ -517,7 +521,7 @@ class WorkbenchPanel(QWidget):
             else:
                 for m in members:
                     key = m.name
-                    cn = self._cn_title(m.desc)
+                    cn = self._ac_controls.get(key) or self._cn_title(m.desc)
                     # 重名卡片加后缀区分（如两个“静音”）
                     existing_titles = {t for _, t, _ in self._module_defs}
                     if cn in existing_titles:
@@ -528,7 +532,8 @@ class WorkbenchPanel(QWidget):
                             name=pm.name, desc=cn2, type=pm.type,
                             readable=pm.readable, writable=pm.writable,
                             range=pm.range, value_list=pm.value_list)
-                        sec = build_prop_section(cn_prop,
+                        build = AcSection if pm.name in self._ac_controls else build_prop_section
+                        sec = build(cn_prop,
                             write=lambda value, name=pm.name, p=pm: self._write(p, name, value))
                         self._sections[pm.name] = sec
                         return sec
@@ -925,22 +930,47 @@ class WorkbenchPanel(QWidget):
         self._cooldown[name] = now + 3.0
         self._last_written[name] = value
         self._last_written_time[name] = now
+        def failed(error):
+            if not shiboken6.isValid(self) or did != self._current_did:
+                return
+            if self._last_written_time.get(name) == now:
+                self._cooldown.pop(name, None)
+                self._last_written.pop(name, None)
+                self._last_written_time.pop(name, None)
+                section = self._sections.get(name)
+                if isinstance(section, AcSection):
+                    section.refresh_value(None)
+                self._read_single(prop, name)
+            self._show_error(error)
+
+        def verify():
+            if (shiboken6.isValid(self) and did == self._current_did
+                    and self._last_written_time.get(name) == now):
+                self._read_single(prop, name, confirm=now)
+
         self._jobs.submit(
             lambda: self._service.write_prop(did, name, value),
-            on_success=lambda _: QTimer.singleShot(3000, lambda: self._read_single(prop, name)),
-            on_error=self._show_error,
+            on_success=lambda _: QTimer.singleShot(3000, verify),
+            on_error=failed,
         )
 
-    def _read_single(self, prop, name: str) -> None:
+    def _read_single(self, prop, name: str, confirm=None) -> None:
         if not prop.readable:
             return
         did = self._current_did
         sec = self._sections.get(name)
         if did is None or sec is None:
             return
+        def received(value):
+            if not shiboken6.isValid(self) or self._sections.get(name) is not sec:
+                return
+            if confirm is not None and self._last_written_time.get(name) != confirm:
+                return
+            self._apply_reading(sec, value, force=isinstance(sec, AcSection) and confirm is not None)
+
         self._jobs.submit(
             lambda: self._service.read_prop(did, name),
-            on_success=lambda v: self._apply_reading(sec, v),
+            on_success=received,
             on_error=lambda _: None,
         )
 

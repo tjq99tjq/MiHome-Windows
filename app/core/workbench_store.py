@@ -46,8 +46,26 @@ def save(did: str, keys: list[str]) -> None:
     _write_raw(raw)
 
 
+def ac_layout(did: str, defaults: list[str]) -> list[str]:
+    """仅首次补齐空调控制项，之后尊重用户的删除和排序。"""
+    raw = _read_raw()
+    key = str(did)
+    saved = raw["devices"].get(key)
+    migrated = raw.setdefault("ac_layouts", {})
+    if migrated.get(key) and isinstance(saved, list):
+        return saved
+    keys = list(defaults)
+    if isinstance(saved, list):
+        keys.extend(k for k in saved if isinstance(k, str) and k not in defaults)
+    raw["devices"][key] = keys
+    migrated[key] = True
+    _write_raw(raw)
+    return keys
+
+
 def remove_device(did: str) -> None:
     raw = _read_raw()
     if str(did) in raw["devices"]:
+        raw.get("ac_layouts", {}).pop(str(did), None)
         del raw["devices"][str(did)]
         _write_raw(raw)
